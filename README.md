@@ -52,7 +52,7 @@ To start it automatically, turn on **Launch at login** in Trundle's settings.
 
 **Why do I see token counts, not percentages?** Claude Code couldn't report your limits, so Trundle is estimating from its logs. Run `claude` in Terminal, check you're signed in, and type `/usage`. If that works and Trundle still doesn't, a Claude Code update may have changed the report; please open an issue.
 
-**Where is my data?** History is in `~/Library/Application Support/Trundle/history.jsonl`: times and percentages for the last 26 weeks, nothing else. The By tool view reads token counts from Claude Code's and OpenCode's own records each time; it never reads your conversations and keeps no copy.
+**Where is my data?** History is in `~/Library/Application Support/Trundle/history.jsonl`: times and percentages for the last 26 weeks, nothing else. The By tool view takes token counts from Claude Code's and OpenCode's own records on your Mac. Those records also hold your conversations; Trundle picks out only the counts, keeps no copy and sends nothing anywhere.
 
 **How do I remove it?** Turn off **Launch at login**, quit Trundle, then delete it from Applications along with the `Trundle` folder above.
 
