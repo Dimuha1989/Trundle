@@ -33,24 +33,44 @@ struct WeekChartView: View {
                 .controlSize(.small)
                 WeekPlot(week: week, mode: mode, days: days, toolDays: toolDays, red: red, hover: model.hover) { model.hover = $0 }
                     .frame(height: 84)
-                if mode == .byTool {
-                    ToolRows(rows: rows, day: model.hover.flatMap { hover in toolDays.first { $0.start <= hover && hover < $0.end } })
-                } else {
-                    Text(mode == .total
-                         ? totalCaption(week, isCurrent: index == 0)
-                         : dayCaption(days, isCurrent: index == 0 && week.end > Date()))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(Color.primary.opacity(0.72))
-                    if let summary = summary(week, in: weeks) {
-                        Text(summary)
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(Color.primary.opacity(0.72))
-                            .fixedSize(horizontal: false, vertical: true)
+                ZStack(alignment: .topLeading) {
+                    // Invisible copies of the tallest text each view can show,
+                    // so switching view or week never resizes the popover.
+                    Group {
+                        captions("Caption", summary: weeks.count > 1 ? "Comparison\nBusiest day" : nil)
+                        if let tallest = tallestToolRows(weeks) { ToolRows(rows: tallest, day: nil) }
+                    }
+                    .hidden()
+                    .accessibilityHidden(true)
+
+                    if mode == .byTool {
+                        ToolRows(rows: rows, day: model.hover.flatMap { hover in toolDays.first { $0.start <= hover && hover < $0.end } })
+                    } else {
+                        captions(mode == .total
+                                 ? totalCaption(week, isCurrent: index == 0)
+                                 : dayCaption(days, isCurrent: index == 0 && week.end > Date()),
+                                 summary: summary(week, in: weeks))
                     }
                 }
             }
             .accessibilityElement(children: .contain)
         }
+    }
+
+    private func captions(_ caption: String, summary: String?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(caption)
+            if let summary { Text(summary).fixedSize(horizontal: false, vertical: true) }
+        }
+        .font(.caption.monospacedDigit())
+        .foregroundStyle(Color.primary.opacity(0.72))
+    }
+
+    /// The week whose By tool list takes the most lines, or nil without tools.
+    private func tallestToolRows(_ weeks: [HistoryWeek]) -> [ToolTotal]? {
+        guard tools.isAvailable else { return nil }
+        func lines(_ rows: [ToolTotal]) -> Int { rows.count + (ToolRules.note(rows) == nil ? 0 : 1) }
+        return weeks.map { ToolRules.totals(tools.buckets, from: $0.start, to: $0.end) }.max { lines($0) < lines($1) }
     }
 
     private func arrow(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
