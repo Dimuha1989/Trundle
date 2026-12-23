@@ -92,7 +92,7 @@ struct ClaudeCodeProvider: UsageProvider {
 
     private static func limit(_ name: String, in report: String, now: Date) -> (percent: Double, resetsAt: Date?)? {
         let pattern = "(?m)^\\s*" + NSRegularExpression.escapedPattern(for: name)
-            + ":\\s*([0-9]+(?:\\.[0-9]+)?)% used(?:.*?resets\\s+([^\\n(]+?)\\s*(?:\\(([^)\\n]+)\\))?)?\\s*$"
+            + ":\\s*([0-9]+(?:\\.[0-9]+)?)% used(?:.*?resets\\s+([^\\n(]+?)\\s*(?:\\(([^)\\n]+)\\))?\\s*$|[^\\n]*$)"
         guard let found = groups(pattern, in: report), let number = found[1], let percent = Double(number) else { return nil }
         return (percent, found[2].flatMap { resetDate($0, zone: found[3], now: now) })
     }

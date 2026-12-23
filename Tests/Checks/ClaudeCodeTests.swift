@@ -22,6 +22,14 @@ func registerClaudeCodeTests() {
         expectEqual(s.weeklyResetsAt, date("2026-12-26T16:00:00Z"))
         expect(!s.isLocalEstimate)
     }
+    test("Claude Code report in the newer wording") {
+        let newer = "Current session: 76% used · 3h 19m of 5h · resets Dec 23 at 4:10pm (Europe/London)\nCurrent week (all models): 49% used · day 4 of 7 · resets Dec 26 at 4pm (Europe/London)"
+        let s = try require(ClaudeCodeProvider.parse(newer, now: now))
+        expectEqual(s.sessionUsedPercent, 76)
+        expectEqual(s.sessionResetsAt, date("2026-12-23T16:10:00Z"))
+        expectEqual(s.weeklyResetsAt, date("2026-12-26T16:00:00Z"))
+        expectEqual(ClaudeCodeProvider.parse("Current session: 0% used · 0m of 5h", now: now)?.sessionUsedPercent, 0)
+    }
     test("Claude Code report without limits gives nothing") {
         expect(ClaudeCodeProvider.parse("Estimated cost: $0.0000\nUsage: 0 input, 0 output", now: now) == nil)
         expect(ClaudeCodeProvider.parse("", now: now) == nil)

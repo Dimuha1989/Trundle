@@ -11,7 +11,7 @@ Slow and steady: a small macOS menu bar app that shows how much of your Claude l
 - **Menu bar:** your session (`S`) and weekly (`W`) usage. The tortoise's shell fills up as you use the week's limit, and everything turns red at a level you choose.
 - **Forecast:** "On track to finish the week at about 75%", or when you'd reach 100%.
 - **Weekly chart:** the week so far against an even pace, or day by day, with earlier weeks to look back on.
-- **By tool, if you use [OpenCode](https://opencode.ai):** how much of the week's work went through Claude Code, Claude in OpenCode, and other models such as DeepSeek.
+- **By tool:** an estimate of how much of your limit went on Claude Code and how much on chats and other devices. If you use [OpenCode](https://opencode.ai), it's split out too, along with other models such as DeepSeek.
 - **Optional alerts:** when a limit is nearly used up, when a used-up session resets, and when the week may run out early.
 
 There's no account to set up and no key to paste. Trundle asks Claude Code, which you're already signed in to. It has no analytics, and your history stays on your Mac.
@@ -44,7 +44,7 @@ To start it automatically, turn on **Launch at login** in Trundle's settings.
 
 **Does it include claude.ai chat?** Yes, the percentages are for your whole plan.
 
-**Can it separate chat from Claude Code?** Not as percentages: Claude reports one figure for the whole plan. The By tool view shows tokens used on this Mac, which can't be converted exactly into a share of your limit.
+**Can it separate chats from Claude Code?** It can estimate it. Claude only reports one figure for the whole plan, so Trundle compares when that figure rises with when Claude Code was working on your Mac. The By tool view appears once your weekly figure has risen about 5 points with Claude Code at work, and gets steadier over time. If you usually chat while Claude Code is working, it will credit some of that chat to Claude Code. "Chats, other devices" is everything your Mac can't see, including Claude Code on another computer.
 
 **Why is the chart empty?** Claude only reports the current figure, so Trundle builds its own history from the day you install it. Days it missed say "not recorded".
 

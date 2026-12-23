@@ -42,11 +42,9 @@ func registerToolUsageTests() {
         expectEqual(days.first?.start, start)
         expectEqual(days.last?.end, end)
     }
-    test("tools: chart scale and note") {
+    test("tools: chart scale and colour slots") {
         expectEqual(ToolRules.slots([ToolTotal(tool: .claudeCode), ToolTotal(tool: deepSeek), ToolTotal(tool: .other)]), [0, 2, 3])
         expectEqual([0, 1, 1200, 2000, 670_000, 5_100_000].map(ToolRules.roundTop), [1000, 1, 2000, 2000, 1_000_000, 10_000_000])
-        expectEqual(ToolRules.note([ToolTotal(tool: .claudeCode), ToolTotal(tool: deepSeek)]), "DeepSeek doesn't use your Claude limit.")
-        expect(ToolRules.note([ToolTotal(tool: .claudeCode)]) == nil)
     }
 
     test("OpenCode reader totals replies by hour and ignores the rest") {

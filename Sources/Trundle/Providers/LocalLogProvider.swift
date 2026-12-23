@@ -21,6 +21,8 @@ struct UsageEvent: Equatable, Sendable {
     let tokens: TokenCounts
     /// Started by OpenCode, which runs Claude Code behind the scenes.
     var viaOpenCode = false
+    /// What it would cost on the API, for weighing models against each other.
+    var cost = 0.0
 }
 
 struct LocalLimits: Equatable, Sendable {
@@ -81,6 +83,16 @@ actor LocalLogProvider: UsageProvider {
             byHour[hour]?.newTokens += event.tokens.total - event.tokens.cacheRead
         }
         return byHour.values.sorted { $0.hour < $1.hour }
+    }
+
+    /// Everything Claude did on this Mac: tokens per hour for Claude Code
+    /// itself (OpenCode's records cover its own), and the cost of each reply.
+    func claudeWork() throws -> (buckets: [ToolBucket], work: [ClaudeWork]) {
+        let buckets = try claudeCodeBuckets()
+        let work = events.values.map {
+            ClaudeWork(time: $0.timestamp, cost: $0.cost, tool: $0.viaOpenCode ? .claudeInOpenCode : .claudeCode)
+        }
+        return (buckets, work.sorted { $0.time < $1.time })
     }
 
     // MARK: - Reading
@@ -201,7 +213,10 @@ actor LocalLogProvider: UsageProvider {
         let tokens = TokenCounts(input: usage.input_tokens ?? 0, output: usage.output_tokens ?? 0,
                                  cacheCreation: usage.cache_creation_input_tokens ?? 0,
                                  cacheRead: usage.cache_read_input_tokens ?? 0)
-        return UsageEvent(id: id, timestamp: timestamp, tokens: tokens, viaOpenCode: entry.entrypoint == "opencode")
+        let cost = entry.message?.model.map {
+            LimitSplit.cost(model: $0, tokens: tokens, hourlyCacheWrites: usage.cache_creation?.ephemeral_1h_input_tokens ?? 0)
+        }
+        return UsageEvent(id: id, timestamp: timestamp, tokens: tokens, viaOpenCode: entry.entrypoint == "opencode", cost: cost ?? 0)
     }
 
     /// Only the fields we read. Decoding into this skips the (often huge)
@@ -218,14 +233,16 @@ actor LocalLogProvider: UsageProvider {
 
         struct Message: Decodable {
             var id: String?
+            var model: String?
             var usage: Usage?
 
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 id = try? c.decodeIfPresent(String.self, forKey: .id)
+                model = try? c.decodeIfPresent(String.self, forKey: .model)
                 usage = try? c.decodeIfPresent(Usage.self, forKey: .usage)
             }
-            enum CodingKeys: String, CodingKey { case id, usage }
+            enum CodingKeys: String, CodingKey { case id, model, usage }
         }
 
         struct Usage: Decodable {
@@ -233,6 +250,9 @@ actor LocalLogProvider: UsageProvider {
             var output_tokens: Int?
             var cache_creation_input_tokens: Int?
             var cache_read_input_tokens: Int?
+            var cache_creation: CacheWrites?
+
+            struct CacheWrites: Decodable { var ephemeral_1h_input_tokens: Int? }
 
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -241,9 +261,10 @@ actor LocalLogProvider: UsageProvider {
                 output_tokens = int(.output_tokens)
                 cache_creation_input_tokens = int(.cache_creation_input_tokens)
                 cache_read_input_tokens = int(.cache_read_input_tokens)
+                cache_creation = try? c.decodeIfPresent(CacheWrites.self, forKey: .cache_creation)
             }
             enum CodingKeys: String, CodingKey {
-                case input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens
+                case input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, cache_creation
             }
         }
 

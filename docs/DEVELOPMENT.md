@@ -5,7 +5,7 @@
 ```sh
 scripts/build-app.sh          # release build into build/Trundle.app
 scripts/build-app.sh debug
-scripts/test.sh               # 130 checks; exits non-zero on failure
+scripts/test.sh               # 139 checks; exits non-zero on failure
 scripts/make-icon.sh          # only after changing the tortoise
 ```
 
@@ -61,13 +61,25 @@ Assumed, not documented by Anthropic: a session starts at the first message, rou
 
 ## By tool
 
-Shown only when OpenCode's database exists and has recent replies.
+Shown when OpenCode's database has recent replies, or once there's enough to estimate shares from.
 
-- OpenCode rows come from `~/.local/share/opencode/opencode.db`, opened read-only. The query reads only provider, model, time and token counts from `session_message`. The layout is undocumented; if it changes, the view disappears rather than showing wrong figures.
+- OpenCode rows come from `~/.local/share/opencode/opencode.db`, opened read-only. The query reads only provider, model, time and token counts from `session_message`. The layout is undocumented; if it changes, OpenCode is left out rather than shown wrongly.
 - The Claude Code row comes from its logs, leaving out entries whose `entrypoint` is `opencode`, because OpenCode's `claude-agent` provider runs Claude Code behind the scenes and would be counted twice. On 23 December 2026 both records of those replies agreed exactly.
 - Figures are new tokens: input, output, reasoning and cache writes, but not cache reads.
 - Hours are the smallest unit, so a reset partway through an hour is rounded.
 - It covers one Mac and about 30 days, which is how long Claude Code keeps its logs.
+
+### Estimating shares of the limit
+
+Claude reports whole percentages for the whole plan, and how tokens become percentages isn't published. `LimitSplit` estimates it:
+
+1. Each Claude reply in the logs is weighed by its API price, from the [pricing page](https://platform.claude.com/docs/en/about-claude/pricing) as of 23 December 2026. Only the ratios matter. New models need adding to `LimitSplit.cost`; unknown Claude families count as nothing.
+2. Over the last five weeks, it finds the stretch where the weekly figure rose at least 5 points with the most Claude Code work per point. Chat during a stretch only makes it look like less work per point, so the best stretch is the one with the least chat.
+3. That gives the work in one point, and so each tool's points. The rest is "Chats, other devices".
+
+On 23 December 2026, each of 7 rises matched the estimate to within 1 point. That's one afternoon on one Mac and a Pro plan. In the tests' invented weeks, where the truth is known, it lands within 2 to 4 points.
+
+It goes wrong when chat always runs alongside Claude Code (Claude Code's share comes out too high), when limits don't follow API prices, or when Anthropic changes the limits. The leftover is hidden for weeks that began before the oldest log.
 
 ## History and forecast
 

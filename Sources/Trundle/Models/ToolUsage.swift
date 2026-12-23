@@ -115,11 +115,4 @@ enum ToolRules {
         let power = pow(10, floor(log10(Double(value))))
         return [1.0, 2, 5, 10].map { $0 * power }.first { $0 >= Double(value) } ?? 10 * power
     }
-
-    /// Explains which rows don't count towards the Claude limit.
-    static func note(_ rows: [ToolTotal]) -> String? {
-        let names = rows.filter { $0.tool.limit == .separate }.map { $0.tool.name.replacingOccurrences(of: " in OpenCode", with: "") }
-        guard !names.isEmpty else { return nil }
-        return names.formatted(.list(type: .and)) + (names.count == 1 ? " doesn't" : " don't") + " use your Claude limit."
-    }
 }

@@ -33,7 +33,7 @@ final class UsageStore: ObservableObject {
         self.history = mockOverride == nil
             ? HistoryStore(file: HistoryStore.defaultFile)
             : HistoryStore(file: nil, samples: HistoryStore.mockSamples())
-        self.tools = mockOverride == nil ? ToolUsageStore() : ToolUsageStore(mock: ToolUsageStore.mockBuckets())
+        self.tools = mockOverride == nil ? ToolUsageStore() : ToolUsageStore(mock: ToolUsageStore.mockContents())
         self.local = LocalLogProvider(limits: settings.localLimits)
 
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
@@ -137,7 +137,6 @@ final class UsageStore: ObservableObject {
         // once more afterwards instead of being dropped.
         guard !isRefreshing else { refreshAgain = true; return lastRefreshSucceeded }
         isRefreshing = true
-        Task { await tools.refresh() }
         repeat {
             refreshAgain = false
             let mode = settings.providerMode
@@ -157,6 +156,7 @@ final class UsageStore: ObservableObject {
         } while refreshAgain
         isRefreshing = false
         now = Date()
+        Task { await tools.refresh(weeks: history.weeks) }
         notifications?.process(state: displayState, red: settings.redThreshold, options: settings.alertOptions)
         return lastRefreshSucceeded
     }

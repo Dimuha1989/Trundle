@@ -15,8 +15,8 @@ struct WeekChartView: View {
             let week = weeks[index]
             let mode = model.mode == .byTool && !tools.isAvailable ? .total : model.mode
             let days = mode == .perDay ? HistoryRules.days(week) : []
-            let rows = mode == .byTool ? ToolRules.totals(tools.buckets, from: week.start, to: week.end) : []
-            let toolDays = mode == .byTool ? ToolRules.days(tools.buckets, rows: rows, from: week.start, to: week.end) : []
+            let rows = mode == .byTool ? ToolRules.totals(tools.contents.buckets, from: week.start, to: week.end) : []
+            let toolDays = mode == .byTool ? ToolRules.days(tools.contents.buckets, rows: rows, from: week.start, to: week.end) : []
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 2) {
@@ -38,13 +38,14 @@ struct WeekChartView: View {
                     // so switching view or week never resizes the popover.
                     Group {
                         captions("Caption", summary: weeks.count > 1 ? "Comparison\nBusiest day" : nil)
-                        if let tallest = tallestToolRows(weeks) { ToolRows(rows: tallest, day: nil) }
+                        if let most = mostToolRows(weeks) { ToolRows(rows: most, day: nil, shares: nil) }
                     }
                     .hidden()
                     .accessibilityHidden(true)
 
                     if mode == .byTool {
-                        ToolRows(rows: rows, day: model.hover.flatMap { hover in toolDays.first { $0.start <= hover && hover < $0.end } })
+                        let day = model.hover.flatMap { hover in toolDays.first { $0.start <= hover && hover < $0.end } }
+                        ToolRows(rows: rows, day: day, shares: shares(week, day: day))
                     } else {
                         captions(mode == .total
                                  ? totalCaption(week, isCurrent: index == 0)
@@ -66,11 +67,26 @@ struct WeekChartView: View {
         .foregroundStyle(Color.primary.opacity(0.72))
     }
 
-    /// The week whose By tool list takes the most lines, or nil without tools.
-    private func tallestToolRows(_ weeks: [HistoryWeek]) -> [ToolTotal]? {
+    /// The most rows any week's By tool list has, or nil without tools.
+    private func mostToolRows(_ weeks: [HistoryWeek]) -> [ToolTotal]? {
         guard tools.isAvailable else { return nil }
-        func lines(_ rows: [ToolTotal]) -> Int { rows.count + (ToolRules.note(rows) == nil ? 0 : 1) }
-        return weeks.map { ToolRules.totals(tools.buckets, from: $0.start, to: $0.end) }.max { lines($0) < lines($1) }
+        return weeks.map { ToolRules.totals(tools.contents.buckets, from: $0.start, to: $0.end) }.max { $0.count < $1.count }
+    }
+
+    /// Estimated shares of the weekly limit, for the week or one day of it.
+    private func shares(_ week: HistoryWeek, day: ToolDay?) -> LimitSplit.Shares? {
+        let contents = tools.contents
+        guard let costPerPoint = contents.costPerPoint else { return nil }
+        // Without logs from the start of the week, what's left over could
+        // just as well be Claude Code work that was never seen.
+        let covered = contents.work.first.map { $0.time <= week.start } ?? false
+        guard let day else {
+            return LimitSplit.shares(contents.work, from: week.start, to: week.end,
+                                     used: covered ? week.samples.last?.weekly : nil, costPerPoint: costPerPoint)
+        }
+        let used = HistoryRules.days(week).first { $0.start == day.start }
+        let known = covered && (used?.quality == .exact || used?.quality == .estimated)
+        return LimitSplit.shares(contents.work, from: day.start, to: day.end, used: known ? used?.used : nil, costPerPoint: costPerPoint)
     }
 
     private func arrow(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -151,33 +167,54 @@ private enum ToolColors {
     }
 }
 
-/// One line per tool: the chart's key and its figures in one.
+/// One line per tool: the chart's key and its figures in one, then what this
+/// Mac can't see.
 private struct ToolRows: View {
     let rows: [ToolTotal]
     let day: ToolDay?
+    /// Nil until there are enough readings to estimate from.
+    let shares: LimitSplit.Shares?
 
     var body: some View {
         let slots = ToolRules.slots(rows)
         VStack(alignment: .leading, spacing: 4) {
-            Text(day.map { $0.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) + ", new tokens on this Mac" }
-                 ?? (rows.isEmpty ? "No records for this week" : "New tokens on this Mac"))
+            line(Text(day.map { $0.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) } ?? "Whole week"),
+                 "New tokens", "Of limit")
                 .foregroundStyle(Color.primary.opacity(0.72))
             ForEach(Array((day?.totals ?? rows).enumerated()), id: \.element.id) { index, row in
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 2).fill(ToolColors.color(slots[index])).frame(width: 9, height: 9)
-                    Text(row.tool.name)
-                    Spacer()
-                    Text(Formatting.tokens(row.newTokens))
-                }
-                .accessibilityElement(children: .combine)
+                line(name(row.tool.name, ToolColors.color(slots[index])), Formatting.tokens(row.newTokens), share(row.tool))
             }
-            if let note = ToolRules.note(rows) {
-                Text(note)
-                    .foregroundStyle(Color.primary.opacity(0.72))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            line(name("Chats, other devices", Color.primary.opacity(0.35)), "–", shares?.elsewhere.map(LimitSplit.text) ?? "–")
+            Text(shares == nil ? "Shares appear once there's enough to learn from." : "Shares of the limit are estimates.")
+                .foregroundStyle(Color.primary.opacity(0.72))
         }
         .font(.caption.monospacedDigit())
+    }
+
+    private func share(_ tool: Tool) -> String {
+        switch tool.limit {
+        case .separate: return "none"
+        case .unknown: return "?"
+        case .uses: return shares.map { LimitSplit.text($0.tools[tool] ?? 0) } ?? "–"
+        }
+    }
+
+    private func name(_ text: String, _ color: Color) -> some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 9, height: 9)
+            Text(text)
+        }
+    }
+
+    private func line(_ name: some View, _ tokens: String, _ share: String) -> some View {
+        HStack(spacing: 0) {
+            name
+            Spacer(minLength: 4)
+            Text(tokens)
+            Text(share).frame(width: 52, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
