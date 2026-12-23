@@ -12,6 +12,7 @@ final class UsageStore: ObservableObject {
 
     let settings: AppSettings
     let history: HistoryStore
+    let tools: ToolUsageStore
     private let mockOverride: UsageProvider?
     private let local: LocalLogProvider
     private let claudeCode = ClaudeCodeProvider()
@@ -32,6 +33,7 @@ final class UsageStore: ObservableObject {
         self.history = mockOverride == nil
             ? HistoryStore(file: HistoryStore.defaultFile)
             : HistoryStore(file: nil, samples: HistoryStore.mockSamples())
+        self.tools = mockOverride == nil ? ToolUsageStore() : ToolUsageStore(mock: ToolUsageStore.mockBuckets())
         self.local = LocalLogProvider(limits: settings.localLimits)
 
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
@@ -135,6 +137,7 @@ final class UsageStore: ObservableObject {
         // once more afterwards instead of being dropped.
         guard !isRefreshing else { refreshAgain = true; return lastRefreshSucceeded }
         isRefreshing = true
+        Task { await tools.refresh() }
         repeat {
             refreshAgain = false
             let mode = settings.providerMode

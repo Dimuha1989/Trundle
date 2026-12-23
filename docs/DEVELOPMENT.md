@@ -5,7 +5,7 @@
 ```sh
 scripts/build-app.sh          # release build into build/Trundle.app
 scripts/build-app.sh debug
-scripts/test.sh               # 122 checks; exits non-zero on failure
+scripts/test.sh               # 130 checks; exits non-zero on failure
 scripts/make-icon.sh          # only after changing the tortoise
 ```
 
@@ -30,7 +30,7 @@ open build/Trundle.app --args --mock-scenario red --show popover
 Sources/Trundle/
   App/         entry point, status item, settings window
   Models/      snapshot, history, forecast and comparison rules, thresholds, settings
-  Providers/   Claude Code, local logs, Auto fallback, mock
+  Providers/   Claude Code, local logs, OpenCode, Auto fallback, mock
   Services/    store, scheduler, history file, notifications, login item, formatting
   Views/       menu bar label, tortoise, popover, chart, glass panel, settings
 Tests/         Checks/ and Fixtures/ (all invented data)
@@ -58,6 +58,16 @@ Claude Code's [status line](https://code.claude.com/docs/en/statusline) is the o
 Reads new lines from `~/.claude/projects/**/*.jsonl`, skipping files untouched for about eight days. Claude Code logs the same response several times, so entries are counted once per `message.id`. Tokens are input, output, cache creation and cache read added together.
 
 Assumed, not documented by Anthropic: a session starts at the first message, rounded down to the hour, and lasts five hours; whether cache reads count towards limits in the same way.
+
+## By tool
+
+Shown only when OpenCode's database exists and has recent replies.
+
+- OpenCode rows come from `~/.local/share/opencode/opencode.db`, opened read-only. The query reads only provider, model, time and token counts from `session_message`. The layout is undocumented; if it changes, the view disappears rather than showing wrong figures.
+- The Claude Code row comes from its logs, leaving out entries whose `entrypoint` is `opencode`, because OpenCode's `claude-agent` provider runs Claude Code behind the scenes and would be counted twice. On 23 December 2026 both records of those replies agreed exactly.
+- Figures are new tokens: input, output, reasoning and cache writes, but not cache reads.
+- Hours are the smallest unit, so a reset partway through an hour is rounded.
+- It covers one Mac and about 30 days, which is how long Claude Code keeps its logs.
 
 ## History and forecast
 

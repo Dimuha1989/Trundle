@@ -55,7 +55,7 @@ struct PopoverView: View {
             }
 
             if !local || !store.history.weeks.isEmpty {
-                WeekChartView(history: store.history, red: settings.redThreshold)
+                WeekChartView(history: store.history, tools: store.tools, red: settings.redThreshold)
             }
 
             FooterLine(state: state)

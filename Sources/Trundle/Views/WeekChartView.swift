@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Weekly usage from reset to reset, as a running total or per day, with
-/// arrows for earlier weeks.
+/// Weekly usage from reset to reset, as a running total, per day, or split
+/// by tool, with arrows for earlier weeks.
 struct WeekChartView: View {
     @ObservedObject var history: HistoryStore
+    @ObservedObject var tools: ToolUsageStore
     let red: Double
     @StateObject private var model = WeekChartModel()
 
@@ -12,7 +13,10 @@ struct WeekChartView: View {
         let index = min(model.weeksBack, max(weeks.count - 1, 0))
         if weeks.indices.contains(index) {
             let week = weeks[index]
-            let days = model.mode == .perDay ? HistoryRules.days(week) : []
+            let mode = model.mode == .byTool && !tools.isAvailable ? .total : model.mode
+            let days = mode == .perDay ? HistoryRules.days(week) : []
+            let rows = mode == .byTool ? ToolRules.totals(tools.buckets, from: week.start, to: week.end) : []
+            let toolDays = mode == .byTool ? ToolRules.days(tools.buckets, rows: rows, from: week.start, to: week.end) : []
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 2) {
@@ -22,23 +26,27 @@ struct WeekChartView: View {
                     arrow("chevron.right", "Next week", enabled: index > 0) { model.show(index - 1) }
                 }
                 Picker("Chart", selection: $model.mode) {
-                    ForEach(WeekChartMode.allCases) { Text($0.title).tag($0) }
+                    ForEach(WeekChartMode.allCases.filter { $0 != .byTool || tools.isAvailable }) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
-                WeekPlot(week: week, mode: model.mode, days: days, red: red, hover: model.hover) { model.hover = $0 }
+                WeekPlot(week: week, mode: mode, days: days, toolDays: toolDays, red: red, hover: model.hover) { model.hover = $0 }
                     .frame(height: 84)
-                Text(model.mode == .total
-                     ? totalCaption(week, isCurrent: index == 0)
-                     : dayCaption(days, isCurrent: index == 0 && week.end > Date()))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Color.primary.opacity(0.72))
-                if let summary = summary(week, in: weeks) {
-                    Text(summary)
+                if mode == .byTool {
+                    ToolRows(rows: rows, day: model.hover.flatMap { hover in toolDays.first { $0.start <= hover && hover < $0.end } })
+                } else {
+                    Text(mode == .total
+                         ? totalCaption(week, isCurrent: index == 0)
+                         : dayCaption(days, isCurrent: index == 0 && week.end > Date()))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(Color.primary.opacity(0.72))
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let summary = summary(week, in: weeks) {
+                        Text(summary)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(Color.primary.opacity(0.72))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
@@ -98,9 +106,59 @@ struct WeekChartView: View {
 }
 
 enum WeekChartMode: String, CaseIterable, Identifiable {
-    case total, perDay
+    case total, perDay, byTool
     var id: String { rawValue }
-    var title: String { self == .total ? "Total" : "Per day" }
+    var title: String {
+        switch self {
+        case .total: return "Total"
+        case .perDay: return "Per day"
+        case .byTool: return "By tool"
+        }
+    }
+}
+
+/// Colours for the tools, in a fixed order that stays distinguishable for
+/// colour-blind readers, with separate steps for dark mode.
+private enum ToolColors {
+    private static let pairs = [(0x257DE0, 0x338CED), (0xF47230, 0xE76624), (0x00B894, 0x00A888), (0xF2A600, 0xD28E05)]
+
+    static func color(_ index: Int) -> Color {
+        let pair = pairs[min(index, pairs.count - 1)]
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return TortoiseIcon.Colors.rgb(dark ? pair.1 : pair.0)
+        })
+    }
+}
+
+/// One line per tool: the chart's key and its figures in one.
+private struct ToolRows: View {
+    let rows: [ToolTotal]
+    let day: ToolDay?
+
+    var body: some View {
+        let slots = ToolRules.slots(rows)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(day.map { $0.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) + ", new tokens on this Mac" }
+                 ?? (rows.isEmpty ? "No records for this week" : "New tokens on this Mac"))
+                .foregroundStyle(Color.primary.opacity(0.72))
+            ForEach(Array((day?.totals ?? rows).enumerated()), id: \.element.id) { index, row in
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 2).fill(ToolColors.color(slots[index])).frame(width: 9, height: 9)
+                    Text(row.tool.name)
+                    Spacer()
+                    Text(Formatting.tokens(row.newTokens))
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let note = ToolRules.note(rows) {
+                Text(note)
+                    .foregroundStyle(Color.primary.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.caption.monospacedDigit())
+    }
 }
 
 /// Words for one day's figure, honest about gaps in the recording.
@@ -140,6 +198,7 @@ private struct WeekPlot: View {
     let week: HistoryWeek
     let mode: WeekChartMode
     let days: [DayUsage]
+    let toolDays: [ToolDay]
     let red: Double
     let hover: Date?
     let onHover: (Date?) -> Void
@@ -155,6 +214,7 @@ private struct WeekPlot: View {
     /// Top of the scale. Totals always run to 100% so weeks compare fairly;
     /// a single day is a small part of that, so days get a fitted scale.
     private var top: Double {
+        if mode == .byTool { return ToolRules.roundTop(toolDays.map(\.newTokens).max() ?? 0) }
         guard mode == .perDay else { return 100 }
         let most = days.map(\.used).max() ?? 0
         return [10.0, 20, 40, 60, 100].first { $0 >= most } ?? 100
@@ -166,7 +226,9 @@ private struct WeekPlot: View {
 
             Canvas { context, _ in
                 drawAxes(context, plot)
-                if mode == .perDay {
+                if mode == .byTool {
+                    drawTools(context, plot)
+                } else if mode == .perDay {
                     drawBars(context, plot)
                 } else {
                     if week.end > Date() { drawEvenPace(context, plot) }
@@ -186,8 +248,10 @@ private struct WeekPlot: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(mode == .total ? "Weekly usage chart" : "Usage per day chart")
-        .accessibilityValue(mode == .total
+        .accessibilityLabel(mode == .total ? "Weekly usage chart" : mode == .perDay ? "Usage per day chart" : "New tokens per day by tool chart")
+        .accessibilityValue(mode == .byTool
+            ? toolDays.filter { $0.newTokens > 0 }.map { "\($0.start.formatted(.dateTime.weekday(.wide))) \(Formatting.tokens($0.newTokens))" }.joined(separator: ", ")
+            : mode == .total
             ? week.samples.last.map { "\(Formatting.percent($0.weekly)) used" } ?? "No readings"
             : days.map { "\($0.start.formatted(.dateTime.weekday(.wide))) \(DayText.amount($0))" }.joined(separator: ", "))
     }
@@ -209,7 +273,7 @@ private struct WeekPlot: View {
         for percent in [0, top / 2, top] {
             let line = Path { $0.move(to: CGPoint(x: plot.minX, y: y(percent, plot))); $0.addLine(to: CGPoint(x: plot.maxX, y: y(percent, plot))) }
             context.stroke(line, with: .color(.primary.opacity(percent == 0 ? 0.25 : 0.12)), lineWidth: 1)
-            context.draw(label("\(Int(percent))%"), at: CGPoint(x: plot.maxX + 5, y: y(percent, plot)), anchor: .leading)
+            context.draw(label(mode == .byTool ? Formatting.tokens(Int(percent)) : "\(Int(percent))%"), at: CGPoint(x: plot.maxX + 5, y: y(percent, plot)), anchor: .leading)
         }
 
         // Day names sit between midnights; a sliver of a day gets no name.
@@ -227,6 +291,25 @@ private struct WeekPlot: View {
                              at: CGPoint(x: (x(from, plot) + x(to, plot)) / 2, y: plot.maxY + 9))
             }
             day = next
+        }
+    }
+
+    /// Stacked bars per day, with a small gap between tools.
+    private func drawTools(_ context: GraphicsContext, _ plot: CGRect) {
+        for day in toolDays where day.newTokens > 0 {
+            let left = x(day.start, plot) + 2, right = x(day.end, plot) - 2
+            guard right > left else { continue }
+            let dimmed = hover.map { $0 < day.start || $0 >= day.end } ?? false
+            let slots = ToolRules.slots(day.totals)
+            var base = plot.maxY
+            for (index, total) in day.totals.enumerated() where total.newTokens > 0 {
+                let height = plot.height * CGFloat(Double(total.newTokens) / top)
+                let gap: CGFloat = height > 3 ? 1.5 : 0
+                let bar = CGRect(x: left, y: base - height + gap, width: right - left, height: max(height - gap, 1))
+                context.fill(Path(roundedRect: bar, cornerRadius: min(1.5, bar.height / 2)),
+                             with: .color(ToolColors.color(slots[index]).opacity(dimmed ? 0.4 : 1)))
+                base -= height
+            }
         }
     }
 

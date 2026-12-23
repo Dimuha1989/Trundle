@@ -11,6 +11,7 @@ Slow and steady: a small macOS menu bar app that shows how much of your Claude l
 - **Menu bar:** your session (`S`) and weekly (`W`) usage. The tortoise's shell fills up as you use the week's limit, and everything turns red at a level you choose.
 - **Forecast:** "On track to finish the week at about 75%", or when you'd reach 100%.
 - **Weekly chart:** the week so far against an even pace, or day by day, with earlier weeks to look back on.
+- **By tool, if you use [OpenCode](https://opencode.ai):** how much of the week's work went through Claude Code, Claude in OpenCode, and other models such as DeepSeek.
 - **Optional alerts:** when a limit is nearly used up, when a used-up session resets, and when the week may run out early.
 
 There's no account to set up and no key to paste. Trundle asks Claude Code, which you're already signed in to. It has no analytics, and your history stays on your Mac.
@@ -43,13 +44,15 @@ To start it automatically, turn on **Launch at login** in Trundle's settings.
 
 **Does it include claude.ai chat?** Yes, the percentages are for your whole plan.
 
+**Can it separate chat from Claude Code?** Not as percentages: Claude reports one figure for the whole plan. The By tool view shows tokens used on this Mac, which can't be converted exactly into a share of your limit.
+
 **Why is the chart empty?** Claude only reports the current figure, so Trundle builds its own history from the day you install it. Days it missed say "not recorded".
 
 **How does the forecast work?** It assumes you'll carry on at your average rate since the weekly reset. It appears 12 hours into the week and settles down as the week goes on.
 
 **Why do I see token counts, not percentages?** Claude Code couldn't report your limits, so Trundle is estimating from its logs. Run `claude` in Terminal, check you're signed in, and type `/usage`. If that works and Trundle still doesn't, a Claude Code update may have changed the report; please open an issue.
 
-**Where is my data?** History is in `~/Library/Application Support/Trundle/history.jsonl`: times and percentages for the last 26 weeks, nothing else.
+**Where is my data?** History is in `~/Library/Application Support/Trundle/history.jsonl`: times and percentages for the last 26 weeks, nothing else. The By tool view reads token counts from Claude Code's and OpenCode's own records each time; it never reads your conversations and keeps no copy.
 
 **How do I remove it?** Turn off **Launch at login**, quit Trundle, then delete it from Applications along with the `Trundle` folder above.
 

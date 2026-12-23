@@ -19,6 +19,8 @@ struct UsageEvent: Equatable, Sendable {
     let id: String
     let timestamp: Date
     let tokens: TokenCounts
+    /// Started by OpenCode, which runs Claude Code behind the scenes.
+    var viaOpenCode = false
 }
 
 struct LocalLimits: Equatable, Sendable {
@@ -47,13 +49,15 @@ actor LocalLogProvider: UsageProvider {
     }
 
     private let root: URL
+    private let retention: TimeInterval
     private var limits: LocalLimits
     private var files: [String: FileState] = [:]
     private var events: [String: UsageEvent] = [:]
 
     init(root: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects"),
-         limits: LocalLimits = LocalLimits()) {
+         limits: LocalLimits = LocalLimits(), retention: TimeInterval = LocalLogProvider.retention) {
         self.root = root
+        self.retention = retention
         self.limits = limits
     }
 
@@ -64,6 +68,19 @@ actor LocalLogProvider: UsageProvider {
         try scan(now: now)
         let sorted = events.values.sorted { $0.timestamp < $1.timestamp }
         return Self.snapshot(events: sorted, now: now, limits: limits)
+    }
+
+    /// Claude Code's own usage per hour, leaving out what OpenCode started
+    /// (OpenCode's records cover that).
+    func claudeCodeBuckets() throws -> [ToolBucket] {
+        try scan(now: Date())
+        var byHour: [Date: ToolBucket] = [:]
+        for event in events.values where !event.viaOpenCode {
+            let hour = Self.floorToHour(event.timestamp)
+            byHour[hour, default: ToolBucket(hour: hour, tool: .claudeCode, replies: 0, newTokens: 0)].replies += 1
+            byHour[hour]?.newTokens += event.tokens.total - event.tokens.cacheRead
+        }
+        return byHour.values.sorted { $0.hour < $1.hour }
     }
 
     // MARK: - Reading
@@ -83,7 +100,7 @@ actor LocalLogProvider: UsageProvider {
             throw UsageError.unreadable(path: Self.displayPath(root), reason: "can't list folder")
         }
 
-        let cutoff = now.addingTimeInterval(-Self.retention)
+        let cutoff = now.addingTimeInterval(-retention)
         var seen = Set<String>()
         for case let url as URL in walker where url.pathExtension == "jsonl" {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
@@ -184,7 +201,7 @@ actor LocalLogProvider: UsageProvider {
         let tokens = TokenCounts(input: usage.input_tokens ?? 0, output: usage.output_tokens ?? 0,
                                  cacheCreation: usage.cache_creation_input_tokens ?? 0,
                                  cacheRead: usage.cache_read_input_tokens ?? 0)
-        return UsageEvent(id: id, timestamp: timestamp, tokens: tokens)
+        return UsageEvent(id: id, timestamp: timestamp, tokens: tokens, viaOpenCode: entry.entrypoint == "opencode")
     }
 
     /// Only the fields we read. Decoding into this skips the (often huge)
@@ -196,6 +213,7 @@ actor LocalLogProvider: UsageProvider {
         var timestamp: String?
         var requestId: String?
         var uuid: String?
+        var entrypoint: String?
         var message: Message?
 
         struct Message: Decodable {
@@ -235,9 +253,10 @@ actor LocalLogProvider: UsageProvider {
             timestamp = try? c.decodeIfPresent(String.self, forKey: .timestamp)
             requestId = try? c.decodeIfPresent(String.self, forKey: .requestId)
             uuid = try? c.decodeIfPresent(String.self, forKey: .uuid)
+            entrypoint = try? c.decodeIfPresent(String.self, forKey: .entrypoint)
             message = try? c.decodeIfPresent(Message.self, forKey: .message)
         }
-        enum CodingKeys: String, CodingKey { case type, timestamp, requestId, uuid, message }
+        enum CodingKeys: String, CodingKey { case type, timestamp, requestId, uuid, entrypoint, message }
     }
 
     /// The session block that contains `now`, if any. Events must be sorted.
