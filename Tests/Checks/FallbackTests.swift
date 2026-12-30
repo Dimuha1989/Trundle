@@ -18,9 +18,10 @@ func registerFallbackTests() {
         expectEqual(result, snapshot("Claude Code"))
     }
     test("fallback says why the primary wasn't used") {
-        for (error, reason) in [(UsageError.claudeCodeMissing, "not installed"), (.claudeCodeNoLimits, "no plan limits"), (.claudeCodeFailed, "no answer")] {
+        for (error, reason) in [(UsageError.claudeCodeMissing, "not installed"), (.claudeCodeNoLimits, "no plan limits"), (.claudeCodeSignedOut, "signed out"), (.claudeCodeFailed, "no answer")] {
             let result = try await FallbackProvider(primaryName: "Claude Code", primary: Stub(result: .failure(error)), fallback: logs).fetch()
             expectEqual(result.source, "Local logs (Claude Code: \(reason))")
+            expectEqual(result.fallbackReason, error)
         }
     }
     test("fallback reports its own error when both fail") {

@@ -27,6 +27,20 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Menu bar") {
+                Picker("Show", selection: $settings.showsTokens) {
+                    Text("Percentage").tag(false)
+                    Text("Tokens").tag(true)
+                }
+                .pickerStyle(.segmented)
+                Text(settings.showsTokens
+                     ? "New tokens Claude has used on this Mac. Chats and other devices aren't included."
+                     : "How much of your plan's limits you've used, everywhere.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             Section("Refresh") {
                 Stepper(value: $settings.refreshMinutes, in: AppSettings.refreshRange) {
                     Text("Every \(settings.refreshMinutes) min")

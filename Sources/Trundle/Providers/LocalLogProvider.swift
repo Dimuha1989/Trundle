@@ -7,6 +7,8 @@ struct TokenCounts: Equatable, Sendable {
     var cacheRead = 0
 
     var total: Int { input + output + cacheCreation + cacheRead }
+    /// Leaves out text that was already cached and only re-read.
+    var new: Int { input + output + cacheCreation }
 
     static func + (a: TokenCounts, b: TokenCounts) -> TokenCounts {
         TokenCounts(input: a.input + b.input, output: a.output + b.output,
@@ -80,7 +82,7 @@ actor LocalLogProvider: UsageProvider {
         for event in events.values where !event.viaOpenCode {
             let hour = Self.floorToHour(event.timestamp)
             byHour[hour, default: ToolBucket(hour: hour, tool: .claudeCode, replies: 0, newTokens: 0)].replies += 1
-            byHour[hour]?.newTokens += event.tokens.total - event.tokens.cacheRead
+            byHour[hour]?.newTokens += event.tokens.new
         }
         return byHour.values.sorted { $0.hour < $1.hour }
     }
@@ -90,7 +92,7 @@ actor LocalLogProvider: UsageProvider {
     func claudeWork() throws -> (buckets: [ToolBucket], work: [ClaudeWork]) {
         let buckets = try claudeCodeBuckets()
         let work = events.values.map {
-            ClaudeWork(time: $0.timestamp, cost: $0.cost, tool: $0.viaOpenCode ? .claudeInOpenCode : .claudeCode)
+            ClaudeWork(time: $0.timestamp, cost: $0.cost, newTokens: $0.tokens.new, tool: $0.viaOpenCode ? .claudeInOpenCode : .claudeCode)
         }
         return (buckets, work.sorted { $0.time < $1.time })
     }
@@ -302,8 +304,8 @@ actor LocalLogProvider: UsageProvider {
 
     static func snapshot(events: [UsageEvent], now: Date, limits: LocalLimits) -> UsageSnapshot {
         let session = currentSession(events: events, now: now)
-        let sessionTotal = session?.tokens.total ?? 0
-        let weeklyTotal = weeklyTokens(events: events, now: now).total
+        let sessionTotal = session?.tokens.new ?? 0
+        let weeklyTotal = weeklyTokens(events: events, now: now).new
 
         func percent(_ used: Int, _ limit: Int) -> Double? {
             limit > 0 ? Double(used) / Double(limit) * 100 : nil

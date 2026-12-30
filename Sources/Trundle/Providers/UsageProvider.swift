@@ -8,7 +8,7 @@ protocol UsageProvider: Sendable {
 /// Pick a scenario at launch: `open Trundle.app --args --mock-scenario amber`
 struct MockProvider: UsageProvider {
     enum Scenario: String, CaseIterable, Sendable {
-        case normal, amber, red, partial, stale, error
+        case normal, amber, red, partial, stale, error, signedout
 
         /// Nil when `--mock-scenario` isn't passed, so real sources are used.
         static func fromLaunchArguments(_ args: [String] = ProcessInfo.processInfo.arguments) -> Scenario? {
@@ -45,6 +45,12 @@ struct MockProvider: UsageProvider {
                                  fetchedAt: now, source: "Mock")
         case .stale: return snap(42, 18, fetchedAt: now.addingTimeInterval(-3600))
         case .error: throw MockError()
+        case .signedout:
+            var s = UsageSnapshot(sessionUsedPercent: nil, sessionResetsAt: session, weeklyUsedPercent: nil, weeklyResetsAt: nil,
+                                  fetchedAt: now, source: "Local logs (Claude Code: signed out)", sessionTokens: 410_000,
+                                  weeklyTokens: 2_300_000, isLocalEstimate: true)
+            s.fallbackReason = .claudeCodeSignedOut
+            return s
         }
     }
 }

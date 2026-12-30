@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Asks Claude Code for its own usage report: `claude -p "/usage"`.
 ///
@@ -29,21 +29,41 @@ struct ClaudeCodeProvider: UsageProvider {
     var locations = Self.defaultLocations
     var timeout: TimeInterval = 30
 
+    var tool: URL? { locations.first { FileManager.default.isExecutableFile(atPath: $0.path) } }
+
     func fetch() async throws -> UsageSnapshot {
-        guard let tool = locations.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else {
-            throw UsageError.claudeCodeMissing
-        }
-        let output = try await run(tool)
+        guard let tool else { throw UsageError.claudeCodeMissing }
+        let (output, status) = try await run(tool, Self.arguments)
+        guard status == 0 else { throw UsageError.claudeCodeFailed }
         guard let object = try? JSONSerialization.jsonObject(with: output) as? [String: Any],
               let report = object["result"] as? String else { throw UsageError.claudeCodeFailed }
-        guard let snapshot = Self.parse(report, now: Date()) else { throw UsageError.claudeCodeNoLimits }
-        return snapshot
+        if let snapshot = Self.parse(report, now: Date()) { return snapshot }
+        // No limits listed: signed out, or a plan that has none?
+        let (answer, _) = try await run(tool, ["auth", "status"])
+        let details = try? JSONSerialization.jsonObject(with: answer) as? [String: Any]
+        throw details?["loggedIn"] as? Bool == false ? UsageError.claudeCodeSignedOut : UsageError.claudeCodeNoLimits
     }
 
-    private func run(_ tool: URL) async throws -> Data {
+    /// Opens Terminal with Claude Code's own sign-in, which continues in the
+    /// browser. Trundle never sees the account or password.
+    @MainActor func openSignIn() {
+        guard let tool else { return }
+        let script = FileManager.default.temporaryDirectory.appendingPathComponent("Sign in to Claude Code.command")
+        let path = tool.path.replacingOccurrences(of: "'", with: "'\\''")
+        let text = "#!/bin/sh\nclear\n'\(path)' auth login\necho\necho 'You can close this window.'\n"
+        do {
+            try Data(text.utf8).write(to: script, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+            NSWorkspace.shared.open(script)
+        } catch {
+            NSSound.beep()
+        }
+    }
+
+    private func run(_ tool: URL, _ arguments: [String]) async throws -> (output: Data, status: Int32) {
         let process = Process()
         process.executableURL = tool
-        process.arguments = Self.arguments
+        process.arguments = arguments
         // Not the user's current project, and not a privacy-protected folder.
         process.currentDirectoryURL = FileManager.default.temporaryDirectory
         let own = ProcessInfo.processInfo.environment
@@ -67,8 +87,8 @@ struct ClaudeCodeProvider: UsageProvider {
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
                 watchdog.cancel()
-                if process.terminationReason == .exit, process.terminationStatus == 0 {
-                    continuation.resume(returning: data)
+                if process.terminationReason == .exit {
+                    continuation.resume(returning: (data, process.terminationStatus))
                 } else {
                     continuation.resume(throwing: UsageError.claudeCodeFailed)
                 }

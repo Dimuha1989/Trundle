@@ -36,7 +36,7 @@ final class StatusItemController: NSObject {
 
     private func updateLabel() {
         guard let button = item.button else { return }
-        let label = LabelRenderer.label(state: store.displayState, thresholds: settings.thresholds)
+        let label = LabelRenderer.label(state: store.displayState, thresholds: settings.thresholds, showsTokens: settings.showsTokens)
         button.image = label.icon
         button.attributedTitle = label.title
         button.setAccessibilityLabel(label.accessibility)

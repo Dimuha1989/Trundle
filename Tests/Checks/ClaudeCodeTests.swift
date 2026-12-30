@@ -73,10 +73,13 @@ func registerClaudeCodeTests() {
     test("Claude Code source explains each failure") {
         await expectThrows(.claudeCodeMissing) { _ = try await ClaudeCodeProvider(locations: []).fetch() }
         let old = try fake("echo 'unknown option' >&2; exit 1"), text = try fake("echo hello")
-        let signedOut = try fake(#"echo '{"result":"Estimated cost: $0"}'"#), stuck = try fake("exec sleep 20")
+        let noPlan = try fake(#"if [ "$1" = auth ]; then echo '{"loggedIn":true}'; else echo '{"result":"Estimated cost: $0"}'; fi"#)
+        let signedOut = try fake(#"if [ "$1" = auth ]; then echo '{"loggedIn":false}'; exit 1; else echo '{"result":"Estimated cost: $0"}'; fi"#)
+        let stuck = try fake("exec sleep 20")
         await expectThrows(.claudeCodeFailed) { _ = try await ClaudeCodeProvider(locations: [old]).fetch() }
         await expectThrows(.claudeCodeFailed) { _ = try await ClaudeCodeProvider(locations: [text]).fetch() }
-        await expectThrows(.claudeCodeNoLimits) { _ = try await ClaudeCodeProvider(locations: [signedOut]).fetch() }
+        await expectThrows(.claudeCodeNoLimits) { _ = try await ClaudeCodeProvider(locations: [noPlan]).fetch() }
+        await expectThrows(.claudeCodeSignedOut) { _ = try await ClaudeCodeProvider(locations: [signedOut]).fetch() }
         let start = Date()
         await expectThrows(.claudeCodeFailed) { _ = try await ClaudeCodeProvider(locations: [stuck], timeout: 0.5).fetch() }
         expect(Date().timeIntervalSince(start) < 5, "a stuck tool must be stopped")

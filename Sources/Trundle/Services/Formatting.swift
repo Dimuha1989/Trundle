@@ -37,11 +37,10 @@ enum Formatting {
         return (text.hasSuffix(".0") ? String(text.dropLast(2)) : text) + units[index].1
     }
 
-    /// Percentage when there is one, otherwise compact tokens, otherwise "–".
-    static func amount(percent: Double?, tokens: Int?) -> String {
-        if percent != nil { return Self.percent(percent) }
-        if let tokens { return Self.tokens(tokens) }
-        return "–"
+    /// The figure the user chose to see, or "–". Percentages never turn into
+    /// tokens by themselves: the two look alike at a glance.
+    static func amount(percent: Double?, tokens: Int?, showsTokens: Bool) -> String {
+        showsTokens ? tokens.map(Self.tokens) ?? "–" : Self.percent(percent)
     }
 
     static func time(_ date: Date) -> String {

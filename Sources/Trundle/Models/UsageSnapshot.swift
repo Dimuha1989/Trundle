@@ -18,6 +18,8 @@ struct UsageSnapshot: Equatable, Sendable {
     /// True for estimates from local Claude Code logs: they cover Claude Code only
     /// and cannot know the real limit.
     var isLocalEstimate = false
+    /// Why this is an estimate rather than the real figure, in Auto.
+    var fallbackReason: UsageError? = nil
 }
 
 /// What the UI should show, derived from the latest snapshot and error.
@@ -55,6 +57,7 @@ enum UsageError: LocalizedError, Equatable {
     case unreadable(path: String, reason: String)
     // Claude Code source
     case claudeCodeMissing
+    case claudeCodeSignedOut
     case claudeCodeNoLimits
     case claudeCodeFailed
 
@@ -63,6 +66,7 @@ enum UsageError: LocalizedError, Equatable {
         case .noLogs(let path): return "No Claude Code logs found in \(path)"
         case .unreadable(let path, let reason): return "Can't read \(path): \(reason)"
         case .claudeCodeMissing: return "Claude Code isn't installed. Install it and sign in, or choose another source in Settings."
+        case .claudeCodeSignedOut: return "Claude Code is signed out, so your percentages aren't available."
         case .claudeCodeNoLimits: return "Claude Code didn't report any plan limits. Check it's signed in to a Pro or Max plan."
         case .claudeCodeFailed: return "Claude Code couldn't report usage. Updating it may help."
         }
@@ -72,6 +76,7 @@ enum UsageError: LocalizedError, Equatable {
     var shortReason: String {
         switch self {
         case .claudeCodeMissing: return "not installed"
+        case .claudeCodeSignedOut: return "signed out"
         case .claudeCodeNoLimits: return "no plan limits"
         case .claudeCodeFailed: return "no answer"
         default: return "unavailable"

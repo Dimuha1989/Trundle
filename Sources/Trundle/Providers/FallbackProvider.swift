@@ -14,6 +14,7 @@ struct FallbackProvider: UsageProvider {
             var snapshot = try await fallback.fetch()
             let reason = (error as? UsageError)?.shortReason ?? "unavailable"
             snapshot.source += " (\(primaryName): \(reason))"
+            snapshot.fallbackReason = error as? UsageError
             return snapshot
         }
     }

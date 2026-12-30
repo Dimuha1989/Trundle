@@ -30,6 +30,7 @@ final class AppSettings: ObservableObject {
         static let sessionTokenLimit = "localSessionTokenLimit"
         static let weeklyTokenLimit = "localWeeklyTokenLimit"
         static let notifications = "notifyAtRed"
+        static let showsTokens = "showsTokens"
         static let notifyReset = "notifySessionReset"
         static let notifyPace = "notifyFastPace"
     }
@@ -55,6 +56,11 @@ final class AppSettings: ObservableObject {
             defaults.set(redThreshold, forKey: Key.red)
             if amberThreshold >= redThreshold { amberThreshold = max(0, redThreshold - 5) }
         }
+    }
+
+    /// Show tokens used on this Mac instead of percentages of the limit.
+    @Published var showsTokens: Bool {
+        didSet { defaults.set(showsTokens, forKey: Key.showsTokens) }
     }
 
     /// Manual limits for the local log estimate. 0 = not set.
@@ -99,6 +105,7 @@ final class AppSettings: ObservableObject {
         redThreshold = defaults.object(forKey: Key.red) as? Double ?? 90
         sessionTokenLimit = defaults.integer(forKey: Key.sessionTokenLimit)
         weeklyTokenLimit = defaults.integer(forKey: Key.weeklyTokenLimit)
+        showsTokens = defaults.bool(forKey: Key.showsTokens)
         let atRed = defaults.bool(forKey: Key.notifications)
         notificationsEnabled = atRed
         // The newer alerts start on for anyone who already uses alerts.

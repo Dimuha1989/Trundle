@@ -73,16 +73,27 @@ func registerFormattingTests() {
         expectEqual(Formatting.tokens(5_000_000_000_000), "5000B")
     }
 
-    test("amount prefers the percentage when there is one") {
-        expectEqual(Formatting.amount(percent: 41.5, tokens: 5), "42%")
-        expectEqual(Formatting.amount(percent: 0, tokens: 5), "0%")
+    test("amount shows what was chosen, and never swaps one for the other") {
+        expectEqual(Formatting.amount(percent: 41.5, tokens: 1500, showsTokens: false), "42%")
+        expectEqual(Formatting.amount(percent: 41.5, tokens: 1500, showsTokens: true), "1.5K")
+        expectEqual(Formatting.amount(percent: nil, tokens: 1500, showsTokens: false), "–")
+        expectEqual(Formatting.amount(percent: 41.5, tokens: nil, showsTokens: true), "–")
     }
 
-    test("amount uses compact tokens when there is no percentage") {
-        expectEqual(Formatting.amount(percent: nil, tokens: 1500), "1.5K")
-    }
-
-    test("amount shows an en dash when there is neither") {
-        expectEqual(Formatting.amount(percent: nil, tokens: nil), "–")
+    test("menu bar text: percentages, tokens, and signed out") {
+        func text(_ s: UsageSnapshot, tokens: Bool) -> String {
+            LabelRenderer.label(state: .current(s), thresholds: Thresholds(), showsTokens: tokens).title.string.trimmingCharacters(in: .whitespaces)
+        }
+        var s = UsageSnapshot(sessionUsedPercent: 31, sessionResetsAt: nil, weeklyUsedPercent: 42, weeklyResetsAt: nil,
+                              fetchedAt: referenceNow, source: "x", sessionTokens: 5000, weeklyTokens: 2_300_000)
+        expectEqual(text(s, tokens: false), "S 31%  W 42%")
+        expectEqual(text(s, tokens: true), "S 5K  W 2.3M")
+        s.sessionUsedPercent = nil
+        s.weeklyUsedPercent = nil
+        s.isLocalEstimate = true
+        s.fallbackReason = .claudeCodeSignedOut
+        expectEqual(text(s, tokens: false), "S –  W –")
+        s.fallbackReason = nil   // chose the local estimate, no limits set
+        expectEqual(text(s, tokens: false), "S 5K  W 2.3M")
     }
 }

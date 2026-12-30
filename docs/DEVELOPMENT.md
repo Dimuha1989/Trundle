@@ -5,7 +5,7 @@
 ```sh
 scripts/build-app.sh          # release build into build/Trundle.app
 scripts/build-app.sh debug
-scripts/test.sh               # 139 checks; exits non-zero on failure
+scripts/test.sh               # 138 checks; exits non-zero on failure
 scripts/make-icon.sh          # only after changing the tortoise
 ```
 
@@ -20,7 +20,7 @@ To check the UI with invented data, which stores nothing:
 open build/Trundle.app --args --mock-scenario red --show popover
 ```
 
-- Scenarios: `normal`, `amber`, `red`, `partial`, `stale`, `error`.
+- Scenarios: `normal`, `amber`, `red`, `partial`, `stale`, `error`, `signedout`.
 - `--show` takes `popover` or `settings`.
 - `--test-alerts` with a mock scenario sends real notifications titled "Test:", which remove themselves.
 
@@ -47,7 +47,7 @@ Runs `claude -p "/usage" --output-format json` and reads the two "Current …: 3
 - `--no-session-persistence`, `--setting-sources ""`, `--strict-mcp-config` and `--tools ""` keep it from saving anything or starting the user's hooks, plugins, MCP servers or tools.
 - It gets a minimal environment (no `ANTHROPIC_*` variables) and a 30-second limit.
 - Menu bar apps don't inherit the shell's PATH, so the app looks in the usual install folders.
-- When signed out, the report has no limit lines, which the app shows as "no plan limits".
+- When signed out, the report has no limit lines. `claude auth status` then tells a signed-out Claude Code from a plan without limits. The popover's **Sign In…** button runs `claude auth login` in Terminal, so Trundle never handles the sign-in itself.
 
 After failures the wait between tries doubles, up to 30 minutes. When Auto falls back to local logs, the source line gives the reason.
 
@@ -55,7 +55,7 @@ Claude Code's [status line](https://code.claude.com/docs/en/statusline) is the o
 
 ## Local logs source
 
-Reads new lines from `~/.claude/projects/**/*.jsonl`, skipping files untouched for about eight days. Claude Code logs the same response several times, so entries are counted once per `message.id`. Tokens are input, output, cache creation and cache read added together.
+Reads new lines from `~/.claude/projects/**/*.jsonl`, skipping files untouched for about eight days. Claude Code logs the same response several times, so entries are counted once per `message.id`. Tokens are input, output and cache creation; text that was already cached and only re-read is left out, as in By tool.
 
 Assumed, not documented by Anthropic: a session starts at the first message, rounded down to the hour, and lasts five hours; whether cache reads count towards limits in the same way.
 

@@ -5,6 +5,9 @@ import Foundation
 final class UsageStore: ObservableObject {
     @Published private(set) var snapshot: UsageSnapshot?
     @Published private(set) var lastError: String?
+    /// Why the real percentages are missing, if they are.
+    @Published private(set) var problem: UsageError?
+    private var signInWatch: Task<Void, Never>?
     @Published private(set) var isRefreshing = false
     /// Ticks once a minute so countdowns and the stale check stay current
     /// without a busy timer.
@@ -130,6 +133,29 @@ final class UsageStore: ObservableObject {
         Task { await refresh() }
     }
 
+    /// Adds this Mac's token counts to figures that come without them.
+    private func withTokens(_ s: UsageSnapshot) -> UsageSnapshot {
+        guard !s.isLocalEstimate else { return s }
+        var s = s
+        s.sessionTokens = tools.newTokens(since: s.sessionResetsAt?.addingTimeInterval(-LocalLogProvider.sessionLength))
+        s.weeklyTokens = tools.newTokens(since: s.weeklyResetsAt?.addingTimeInterval(-HistoryWeek.length))
+        return s
+    }
+
+    /// Starts Claude Code's sign-in, then checks every few seconds for ten
+    /// minutes so the percentages come back by themselves.
+    func signIn() {
+        claudeCode.openSignIn()
+        signInWatch?.cancel()
+        signInWatch = Task { [weak self] in
+            for _ in 0..<60 {
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                guard !Task.isCancelled, let self, self.problem == .claudeCodeSignedOut else { return }
+                await self.refresh()
+            }
+        }
+    }
+
     /// Returns true when the latest fetch succeeded (used for backoff).
     @discardableResult
     func refresh() async -> Bool {
@@ -143,7 +169,8 @@ final class UsageStore: ObservableObject {
             do {
                 let result = try await provider.fetch()
                 guard mode == settings.providerMode else { continue }
-                snapshot = result
+                snapshot = withTokens(result)
+                problem = result.fallbackReason
                 history.record(result)
                 lastError = nil
                 lastRefreshSucceeded = true
@@ -151,12 +178,16 @@ final class UsageStore: ObservableObject {
                 guard mode == settings.providerMode else { continue }
                 // Keep the last good snapshot so the UI can show it, clearly labelled.
                 lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                problem = error as? UsageError
                 lastRefreshSucceeded = false
             }
         } while refreshAgain
         isRefreshing = false
         now = Date()
-        Task { await tools.refresh(weeks: history.weeks) }
+        Task {
+            await tools.refresh(weeks: history.weeks)
+            if let snapshot { self.snapshot = withTokens(snapshot) }
+        }
         notifications?.process(state: displayState, red: settings.redThreshold, options: settings.alertOptions)
         return lastRefreshSucceeded
     }

@@ -19,17 +19,20 @@ enum LabelRenderer {
             || thresholds.level(for: s.weeklyUsedPercent) == .critical
     }
 
-    static func label(state: DisplayState, thresholds: Thresholds) -> Label {
+    static func label(state: DisplayState, thresholds: Thresholds, showsTokens: Bool) -> Label {
         let alert = isAlert(state: state, thresholds: thresholds)
         let muted = state.isMuted
         let textColor: NSColor = alert ? .systemRed : (muted ? .secondaryLabelColor : .labelColor)
 
         let s = state.snapshot
-        let session = Formatting.amount(percent: s?.sessionUsedPercent, tokens: s?.sessionTokens)
-        let weekly = Formatting.amount(percent: s?.weeklyUsedPercent, tokens: s?.weeklyTokens)
+        // Someone who chose the local estimate without setting limits has no
+        // percentages to wait for, so tokens are all there is.
+        let onlyTokens = s?.isLocalEstimate == true && s?.fallbackReason == nil && s?.weeklyUsedPercent == nil && s?.sessionUsedPercent == nil
+        let session = Formatting.amount(percent: s?.sessionUsedPercent, tokens: s?.sessionTokens, showsTokens: showsTokens || onlyTokens)
+        let weekly = Formatting.amount(percent: s?.weeklyUsedPercent, tokens: s?.weeklyTokens, showsTokens: showsTokens || onlyTokens)
         let title = NSAttributedString(string: " S \(session)  W \(weekly)",
                                        attributes: [.font: font, .foregroundColor: textColor])
-        return Label(icon: TortoiseIcon.menuBar(level: (state.snapshot?.weeklyUsedPercent ?? 0) / 100, color: alert ? .systemRed : nil, muted: muted), title: title, accessibility: accessibilityText(state: state))
+        return Label(icon: TortoiseIcon.menuBar(level: (state.snapshot?.weeklyUsedPercent ?? 0) / 100, color: alert ? .systemRed : nil, muted: muted), title: title, accessibility: accessibilityText(state: state, "Claude session \(session), weekly \(weekly)"))
     }
 
     /// The standard menu bar font, with fixed-width digits so the item
@@ -37,9 +40,7 @@ enum LabelRenderer {
     private static let font = NSFont.monospacedDigitSystemFont(
         ofSize: NSFont.menuBarFont(ofSize: 0).pointSize, weight: .regular)
 
-    private static func accessibilityText(state: DisplayState) -> String {
-        let s = state.snapshot
-        let core = "Claude session \(Formatting.amount(percent: s?.sessionUsedPercent, tokens: s?.sessionTokens)), weekly \(Formatting.amount(percent: s?.weeklyUsedPercent, tokens: s?.weeklyTokens))"
+    private static func accessibilityText(state: DisplayState, _ core: String) -> String {
         switch state {
         case .loading: return "Claude usage loading"
         case .current: return core

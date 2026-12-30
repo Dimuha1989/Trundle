@@ -8,7 +8,7 @@ Slow and steady: a small macOS menu bar app that shows how much of your Claude l
 
 ## What it does
 
-- **Menu bar:** your session (`S`) and weekly (`W`) usage. The tortoise's shell fills up as you use the week's limit, and everything turns red at a level you choose.
+- **Menu bar:** your session (`S`) and weekly (`W`) usage. The tortoise's shell fills up as you use the week's limit, and everything turns red at a level you choose. You can show tokens instead of percentages.
 - **Forecast:** "On track to finish the week at about 75%", or when you'd reach 100%.
 - **Weekly chart:** the week so far against an even pace, or day by day, with earlier weeks to look back on.
 - **By tool:** an estimate of how much of your limit went on Claude Code and how much on chats and other devices. If you use [OpenCode](https://opencode.ai), it's split out too, along with other models such as DeepSeek.
@@ -50,7 +50,9 @@ To start it automatically, turn on **Launch at login** in Trundle's settings.
 
 **How does the forecast work?** It assumes you'll carry on at your average rate since the weekly reset. It appears 12 hours into the week and settles down as the week goes on.
 
-**Why do I see token counts, not percentages?** Claude Code couldn't report your limits, so Trundle is estimating from its logs. Run `claude` in Terminal, check you're signed in, and type `/usage`. If that works and Trundle still doesn't, a Claude Code update may have changed the report; please open an issue.
+**Why does the menu bar show "–"?** Trundle can't get your percentages from Claude Code. Usually Claude Code has been signed out, which happens from time to time, and it has its own sign-in, separate from the Claude app. Click the tortoise, then **Sign In…**. If you're signed in and it still doesn't work, a Claude Code update may have changed its report; please open an issue.
+
+**Can it show tokens instead?** Yes: Settings > Menu bar > **Tokens**. These are new tokens Claude used on this Mac, so chats and other devices aren't included.
 
 **Where is my data?** History is in `~/Library/Application Support/Trundle/history.jsonl`: times and percentages for the last 26 weeks, nothing else. The By tool view takes token counts from Claude Code's and OpenCode's own records on your Mac. Those records also hold your conversations; Trundle picks out only the counts, keeps no copy and sends nothing anywhere.
 

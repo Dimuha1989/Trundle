@@ -22,7 +22,15 @@ struct PopoverView: View {
             }
             .frame(height: 18)
 
-            if case .unavailable(let reason, _) = state {
+            if store.problem == .claudeCodeSignedOut {
+                VStack(alignment: .leading, spacing: 8) {
+                    StatusBanner(text: "Claude Code is signed out, so your percentages aren't available. Sign in and they'll come back.")
+                    Button("Sign In…") { store.signIn() }
+                        .buttonStyle(PillButtonStyle())
+                }
+            } else if let reason = snapshot?.fallbackReason?.errorDescription {
+                StatusBanner(text: reason)
+            } else if case .unavailable(let reason, _) = state {
                 StatusBanner(text: "Unavailable: \(reason)")
             }
 
@@ -30,7 +38,7 @@ struct PopoverView: View {
 
             UsageRow(title: local ? "Session (5 h)" : "Session",
                      percent: snapshot?.sessionUsedPercent,
-                     tokens: snapshot?.sessionTokens,
+                     tokens: settings.showsTokens || snapshot?.sessionUsedPercent == nil ? snapshot?.sessionTokens : nil,
                      resetsAt: snapshot?.sessionResetsAt,
                      noResetText: local ? "No active session" : "Reset time unknown",
                      level: settings.thresholds.level(for: snapshot?.sessionUsedPercent),
@@ -39,7 +47,7 @@ struct PopoverView: View {
 
             UsageRow(title: local ? "Last 7 days" : "Weekly",
                      percent: snapshot?.weeklyUsedPercent,
-                     tokens: snapshot?.weeklyTokens,
+                     tokens: settings.showsTokens || snapshot?.weeklyUsedPercent == nil ? snapshot?.weeklyTokens : nil,
                      resetsAt: snapshot?.weeklyResetsAt,
                      noResetText: local ? "Rolling window, no single reset" : "Reset time unknown",
                      level: settings.thresholds.level(for: snapshot?.weeklyUsedPercent),
@@ -48,7 +56,7 @@ struct PopoverView: View {
                      note: pace(state))
 
             if local {
-                Text("Claude Code only, not claude.ai chat. Real limits are unknown; set your own in Settings to see a percentage.")
+                Text("Estimated from Claude Code on this Mac, without chats.")
                     .font(.caption)
                     .foregroundStyle(Color.primary.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)

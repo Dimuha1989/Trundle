@@ -35,6 +35,12 @@ final class ToolUsageStore: ObservableObject {
         contents = mock
     }
 
+    /// New tokens Claude used on this Mac since a time, however it was started.
+    func newTokens(since start: Date?) -> Int? {
+        guard let start, logs != nil || !contents.work.isEmpty else { return nil }
+        return contents.work.filter { $0.time >= start }.map(\.newTokens).reduce(0, +)
+    }
+
     func refresh(weeks: [HistoryWeek]) async {
         guard let openCode, let logs, !isReading else { return }
         isReading = true
@@ -62,8 +68,8 @@ final class ToolUsageStore: ObservableObject {
             contents.buckets += [ToolBucket(hour: time, tool: .claudeCode, replies: 6 + wave, newTokens: 40_000 + wave * 9_000),
                                  ToolBucket(hour: time, tool: .claudeInOpenCode, replies: 2, newTokens: 9_000 + wave * 2_000),
                                  ToolBucket(hour: time, tool: deepSeek, replies: 5, newTokens: 22_000 + (9 - wave) * 5_000)]
-            contents.work += [ClaudeWork(time: time, cost: 0.24, tool: .claudeCode),
-                              ClaudeWork(time: time, cost: 0.06, tool: .claudeInOpenCode)]
+            contents.work += [ClaudeWork(time: time, cost: 0.24, newTokens: 40_000 + wave * 9_000, tool: .claudeCode),
+                              ClaudeWork(time: time, cost: 0.06, newTokens: 9_000 + wave * 2_000, tool: .claudeInOpenCode)]
         }
         return contents
     }

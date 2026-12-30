@@ -4,6 +4,7 @@ import Foundation
 struct ClaudeWork: Equatable, Sendable {
     let time: Date
     let cost: Double
+    var newTokens = 0
     let tool: Tool
 }
 
