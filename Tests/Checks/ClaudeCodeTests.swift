@@ -44,6 +44,12 @@ func registerClaudeCodeTests() {
         func reset(_ text: String, _ zone: String? = "UTC", at now: Date) -> Date? { ClaudeCodeProvider.resetDate(text, zone: zone, now: now) }
         expectEqual(reset("Dec 26 at 4pm", "America/New_York", at: now), date("2026-12-26T21:00:00Z"))
         expectEqual(reset("Jan 2 at 9:30am", at: date("2026-12-30T10:00:00Z")), date("2027-01-02T09:30:00Z"))
+        let newYear = date("2026-12-30T10:31:00Z")
+        expectEqual(reset("Jan 2, 2027 at 4pm", "Europe/London", at: newYear), date("2027-01-02T16:00:00Z"))
+        expectEqual(reset("Jan 2 2027, 4:05pm", at: newYear), date("2027-01-02T16:05:00Z"))
+        expect(reset("Feb 30, 2027 at 4pm", at: newYear) == nil)
+        let report = "Current session: 35% used · resets Dec 30 at 11am (Europe/London)\nCurrent week (all models): 14% used · resets Jan 2, 2027 at 4pm (Europe/London)"
+        expectEqual(ClaudeCodeProvider.parse(report, now: newYear)?.weeklyResetsAt, date("2027-01-02T16:00:00Z"))
         expectEqual(reset("Dec 24 at 12am", at: now), date("2026-12-24T00:00:00Z"))
         expectEqual(reset("Dec 24 at 12:05pm", at: now), date("2026-12-24T12:05:00Z"))
         expectEqual(reset("4:10pm", at: now), date("2026-12-23T16:10:00Z"))

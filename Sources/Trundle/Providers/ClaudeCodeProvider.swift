@@ -117,12 +117,13 @@ struct ClaudeCodeProvider: UsageProvider {
         return (percent, found[2].flatMap { resetDate($0, zone: found[3], now: now) })
     }
 
-    /// `Dec 23 at 4:10pm`, `Dec 26 at 4pm` or `4:10pm`. The report leaves out
-    /// the year (and sometimes the day), so take the next such moment.
+    /// `Dec 23 at 4:10pm`, `Jan 2, 2027 at 4pm` or `4:10pm`. The report gives
+    /// the year only when it isn't this one, and sometimes leaves out the day,
+    /// so otherwise take the next such moment.
     static func resetDate(_ text: String, zone: String?, now: Date) -> Date? {
-        let pattern = "^(?:([A-Za-z]{3})[a-z]*\\.? ([0-9]{1,2}),? (?:at )?)?([0-9]{1,2})(?::([0-9]{2}))? ?([AaPp][Mm])?$"
-        guard let found = groups(pattern, in: text), var hour = found[3].flatMap({ Int($0) }) else { return nil }
-        if let half = found[5]?.lowercased() {
+        let pattern = "^(?:([A-Za-z]{3})[a-z]*\\.? ([0-9]{1,2})(?:,? ([0-9]{4}))?,? (?:at )?)?([0-9]{1,2})(?::([0-9]{2}))? ?([AaPp][Mm])?$"
+        guard let found = groups(pattern, in: text), var hour = found[4].flatMap({ Int($0) }) else { return nil }
+        if let half = found[6]?.lowercased() {
             guard (1...12).contains(hour) else { return nil }
             hour = hour % 12 + (half == "pm" ? 12 : 0)
         }
@@ -131,12 +132,16 @@ struct ClaudeCodeProvider: UsageProvider {
             guard let timeZone = TimeZone(identifier: zone) else { return nil }
             calendar.timeZone = timeZone
         }
-        var parts = DateComponents(hour: hour, minute: found[4].flatMap { Int($0) } ?? 0)
+        var parts = DateComponents(hour: hour, minute: found[5].flatMap { Int($0) } ?? 0)
         if let month = found[1]?.lowercased() {
             let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
             guard let index = months.firstIndex(of: month) else { return nil }
             parts.month = index + 1
             parts.day = found[2].flatMap { Int($0) }
+            if let year = found[3].flatMap({ Int($0) }) {
+                parts.year = year
+                return parts.isValidDate(in: calendar) ? calendar.date(from: parts) : nil
+            }
         }
         // Allow a reset from the last few minutes, not just future ones.
         return calendar.nextDate(after: now.addingTimeInterval(-600), matching: parts, matchingPolicy: .nextTime)
